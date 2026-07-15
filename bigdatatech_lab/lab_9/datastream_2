@@ -1,0 +1,199 @@
+展示了一个实际的 Python 代码示例，教你如何用一个现成的库来创建和使用 Bloom filter。
+from pybloomfilter import BloomFilter
+
+bf = BloomFilter(10000000, 0.01, 'filter.bloom')
+第1个参数：容量（capacity） = 10,000,000 → 也就是这个 Bloom filter 打算最多存 1000万个元素（这对应我们前面讲的 |S|）
+第2个参数：期望的假阳性概率（false positive probability） = 0.01 → 也就是 1%（这对应前面讲的 目标误判率 p）
+第3个参数：文件名（filename） = 'filter.bloom' 
+
+with open("/usr/share/dict/words") as f:
+    for word in f:
+        bf.add(word.rstrip())
+逐行读取每个单词，去掉行末的换行符（rstrip()），然后把每个单词加入 Bloom filter（bf.add(...)）
+rstrip() 是 Python 字符串的一个方法，作用是去掉字符串右侧（末尾）的空白字符
+
+print 'apple' in bf
+
+
+from pybloom import BloomFilter
+
+words = [
+    "Angel", "Bruce", "Charlie", "Dan",
+    "Erin", "Fred", "Greg", "Helen"
+]
+
+bf = BloomFilter(100, 0.5)
+允许的错误率是 0.5
+
+
+for w in words:
+    bf.add(str.encode(w))
+str.encode(w) 等价于 w.encode() 把字符串转成 bytes
+
+
+words3 = words + ["Irene", "Ken", "Lucy", "Mary"]
+
+for w in words3:
+    if str.encode(w) in bf:
+        print(w, "is in bf")
+    else:
+        print(w, "is not in bf")
+
+
+bf = BloomFilter(100, 0.01)
+
+
+
+读取文件
+with open("spam_websites.txt", "r") as f:
+    websites = [line.strip() for line in f]
+strip() 用来删除每行末尾的换行符 \n 否则你可能存入带换行符的网站地址
+
+分成两组
+test_websites = websites[:514]
+bloom_websites = websites[514:]
+
+
+创建 Bloom Filter 容量太小或装得太满会导致实际错误率升高。
+bf = BloomFilter(6000, 0.01)
+
+加入后 3000 个网站
+for site in bloom_websites:
+    bf.add(site.encode("utf-8"))
+
+
+检查前 514 个网站
+false_positives = []
+
+for site in test_websites:
+    if site.encode("utf-8") in bf:
+        false_positives.append(site)
+
+
+for site in false_positives:
+    print(site)
+
+print("Number of false positives:", len(false_positives))
+
+false_positive_probability = (
+    len(false_positives) / len(test_websites)
+)
+
+print(false_positive_probability)
+
+执行 100 次，并且只输出：
+
+100 次运行中最大的 false positive probability
+
+max_probability = 0
+
+for repetition in range(100):
+    # 创建新的 Bloom Filter
+    # 加入后 3000 个网站
+    # 测试前 514 个网站
+    # 计算本次 false positive probability
+
+    if probability > max_probability:
+        max_probability = probability
+
+print("Maximum false positive probability:", max_probability)
+
+
+
+
+计算一个整数二进制表示末尾连续有多少个 0
+def trailing_zeros(num):
+    if num == 0:
+        return 64
+
+    p = 0
+
+    while (num >> p) & 1 == 0:
+        p += 1
+
+    return p
+
+digest = hashlib.sha1(
+    str(value).encode("utf-8")
+).hexdigest()
+
+十六进制哈希转换成整数
+h = int(digest, 16)
+
+数据如何转成字符串。
+字符串如何编码为 bytes。
+SHA-1 如何产生 160-bit 哈希。
+十六进制哈希为什么要转整数。
+如何计算二进制末尾连续 0 的数量。
+
+my_max = 0
+
+for value in values:
+    digest = hashlib.sha1(
+        str(value).encode("utf-8")
+    ).hexdigest()
+
+    h = int(digest, 16)
+
+    print(
+        value,
+        "\t",
+        bin(h)[2:].zfill(160),
+        "\t T:",
+        trailing_zeros(h)
+    )
+
+
+函数返回的是估计的 distinct count
+def estimate_cardinality(values):
+    my_max = 0
+
+    for value in values:
+        digest = hashlib.sha1(
+            str(value).encode("utf-8")
+        ).hexdigest()
+
+        h = int(digest, 16)
+        zeros = trailing_zeros(h)
+
+        if zeros > my_max:
+            my_max = zeros
+
+    return 2 ** my_max
+
+
+
+对 k = 10 跑 100 次，输出 average relative error
+k = 10
+repetitions = 100
+total_error = 0
+
+for j in range(repetitions):
+    my_list = [
+        int(random.gauss(100, 5))
+        for i in range(k)
+    ]
+
+    true_count = len(set(my_list))
+    estimated_count = estimate_cardinality(my_list)
+
+    relative_error = (
+        abs(true_count - estimated_count)
+        / true_count
+        * 100
+    )
+
+    total_error += relative_error
+
+    print("True:", true_count)
+    print("Estimated:", estimated_count)
+
+average_error = total_error / repetitions
+
+print("Average relative error:", average_error, "%")
+
+对 k = 1000 跑 100 次，输出 average relative error
+
+简单解释两个误差为什么不同
+
+数据流长度变大了，但不同元素数量不一定变成 1000。因为随机数集中在 100 附近，转成整数后很多会重复

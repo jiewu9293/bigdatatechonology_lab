@@ -1,0 +1,202 @@
+from pyspark.sql import SQLContext
+sqlContext = SQLContext(sc)
+
+data_file = "./kddcup.data_10_percent.gz"
+raw_data = sc.textFile(data_file).cache()
+让 Spark 可以使用 SQL / DataFrame
+
+
+data_file = "./kddcup.data_10_percent.gz"
+raw_data = sc.textFile(data_file).cache()
+文件读成一个 RDD
+把这个 RDD 缓存起来，后面重复用时不用重新从文件读。
+
+from pyspark.sql import Row
+Row 就是 DataFrame 里面的一行数据。
+
+csv_data = raw_data.map(lambda l: l.split(","))
+解析 CSV
+
+row_data = csv_data.map(lambda p: Row(
+    duration=int(p[0]),
+    protocol_type=p[1],
+    service=p[2],
+    flag=p[3],
+    src_bytes=int(p[4]),
+    dst_bytes=int(p[5])
+))
+把 list 转成有字段名的 Row
+
+interactions_df = sqlContext.createDataFrame(row_data)
+把 Row 的 RDD 转成 DataFrame
+
+interactions_df.registerTempTable("interactions")
+把这个 DataFrame 注册成一张临时表，表名叫 "interactions"
+
+tcp_interactions = sqlContext.sql("""
+SELECT duration, dst_bytes
+FROM interactions
+WHERE protocol_type = 'tcp'
+AND duration > 1000
+AND dst_bytes = 0
+""")
+
+tcp_interactions_out = tcp_interactions.map(
+    lambda p: "Duration: {}, Dest. bytes: {}".format(p.duration, p.dst_bytes)
+)
+把结果格式化成字符串
+
+
+Spark SQL 里面 DataFrame 的“懒执行”机制
+
+ctx = new HiveContext()
+创建一个 HiveContext
+
+users = ctx.table("users")
+从 Hive 里面读取一张叫 users 的表，并把它变成 Spark DataFrame
+
+
+young = users.where(users("age") < 21)
+从 users 里面筛选 age 小于 21 的人
+
+
+println(young.count())
+这一步才真正触发计算
+
+
+hiveql
+创建数据库
+create database log_db;
+
+
+切换到这个数据库
+use log_db;
+
+
+
+创建表
+create table logs (user STRING, time STRING, query STRING) 
+ROW FORMAT DELIMITED FIELDS TERMINATED BY '\t';
+
+
+把数据文件加载进这张表
+load data local inpath './query_logs.txt' OVERWRITE INTO TABLE logs;
+
+create table employee
+(
+eid int,
+name String,
+salary String,
+destination String
+)
+ROW FORMAT DELIMITED
+FIELDS TERMINATED BY '\t'
+LINES TERMINATED BY '\n'
+STORED AS TEXTFILE;  
+告诉hive 怎么解析文件 
+
+
+LOAD DATA LOCAL INPATH
+'/home/cloudera/sample.txt'
+OVERWRITE INTO TABLE employee;
+把 txt 放进 Hive table
+
+
+DESCRIBE employee
+查看表的基本结构（schema)
+
+
+DESCRIBE FORMATTED employee
+更详细
+
+ALTER TABLE employee
+RENAME TO employee2;
+修改表名
+
+ALTER TABLE employee2
+CHANGE eid new_id BIGINT;
+修改列名和类型
+
+ALTER TABLE employee2
+ADD COLUMNS(extra_ids ARRAY<int>);
+给表增加新的字段
+
+
+创建 HQL 文件
+nano query.hql
+
+文件内容
+SELECT salary 
+FROM employee2
+WHERE new_id > 1203;
+
+
+hive -f query.hql
+执行 HQL 文件
+执行里面所有 Hive SQL
+
+
+创建分区表
+CREATE TABLE employee_partition(
+    eid INT,
+    name STRING
+)
+PARTITIONED BY (salary STRING);
+
+
+插入数据到分区
+INSERT INTO TABLE employee_partition
+PARTITION(salary='45000')
+VALUES
+(1201,'George'),
+(1202,'Mike');
+用一个分区下面插入的数据全部属于 salary=45000
+
+
+
+SHOW FUNCTIONS;
+显示 Hive 里已有的函数
+
+
+DESCRIBE FUNCTION split;
+看函数说明
+
+
+
+split(destination, '\\s') 会按空白字符切开
+
+explode(split(destination,'\\s')) explode 拆数组成多行
+
+count distinct  
+select count(DISTINCT col)
+from (
+  select explode(split(destination, '\\s'))
+  from employee2
+) as col;
+
+
+每个 distinct word 出现几次
+
+
+load data local inpath '/usr/share/dict/words'
+overwrite into table dictionary;
+
+从本地文件系统加载，不是 HDFS
+
+
+显示每个 word 和长度
+select w.word, length(w.word)
+from (
+  select explode(split(line,'\\s')) as word
+  from dictionary
+) w
+group by w.word;
+
+
+
+最长单词长度
+select max(length(w.word))
+from (
+  select explode(split(line, '\\s')) as word
+  from dictionary
+) w;

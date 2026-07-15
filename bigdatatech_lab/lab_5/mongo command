@@ -1,0 +1,176 @@
+启动 MongoDB，让它在后台运行。
+brew services start mongodb-community
+
+查看 MongoDB 有没有在运行
+brew services list
+
+
+导入 JSON 数据
+把 primer-dataset.json 这个文件导入 MongoDB，放进 test 数据库里的 restaurants 集合
+mongoimport --db test --collection restaurants --drop --file ~/Downloads/primer-dataset.json
+--db test 导入到 test 这个数据库
+--collection restaurants 导入到 restaurants 这个 collection
+--drop 如果原来已经有 restaurants 这个 collection，就先删掉，再重新导入
+
+
+进入 MongoDB shell  
+mongosh
+
+切换到 test 数据库
+use test
+
+显示当前数据库里的 collections
+show collections
+
+db.restaurants.find() 不加任何条件，所以就是查询所有 documents。
+limit(3) 只显示 3 条
+
+db.restaurants.find({ borough: "Manhattan" }) 找 Manhattan 的餐厅。
+
+嵌套字段：必须加引号
+查找 address 里面 street 等于 "2 Avenue" 的餐厅
+db.restaurants.find({ "address.street": "2 Avenue" })
+
+普通字段名 可以不加或者加引号 值必须加
+db.restaurants.find({ borough: "Manhattan" })
+db.restaurants.find({ "restaurant_id": "41704620" })
+
+
+查找同时满足这两个条件的餐厅
+db.restaurants.find({"address.zipcode":"10005",cuisine:"Italian"})
+
+显式 $and 查询
+db.restaurants.find({
+  $and: [
+    {"address.zipcode":"10005"},
+    {cuisine: "Italian"}
+  ]
+})
+
+
+查找满足任意一个条件的餐厅：
+db.restaurants.find( {
+  $or: [
+    { "cuisine": "Italian" },
+    { "address.zipcode": "10005" }
+  ]
+} )
+
+
+rojection 只显示部分字段
+只显示 name 和 address.coord
+db.restaurants.find(
+  {"address.zipcode":"10005",cuisine:"Italian"},
+  {name:1,"address.coord":1}
+)
+
+查询成绩 score 大于 90 的餐厅
+db.restaurants.find({ "grades.score": { $gt: 90 } })
+
+找出 grades 数组里，至少有一个元素同时满足：grade 是 A，并且 score 大于 80
+db.restaurants.find({
+  grades: {
+    $elemMatch: {
+      grade: "A",
+      score: { $gt: 80 }
+    }
+  }
+})
+
+查找 grades 数组的第 2 个元素满足
+grades.1 表示 grades 数组下标为 1 的元素。 
+数组下标从 0 开始
+db.restaurants.find(
+  {
+    "grades.1.grade":"A",
+    "grades.1.date":ISODate("2014-08-11"),
+    "grades.1.score":{$gt:10}
+  },
+  {"name":1,"restaurant_id":1}
+)
+
+
+查询 name 以 Mad 开头，不区分大小写
+db.restaurants.find(
+  {name:{$regex:/^Mad/i}},
+  {"name":1,"borough":1}
+)
+
+
+删除所有数据
+db.restaurants.remove({})
+
+删除满足
+db.restaurants.remove({borough:"Manhattan","name":"Caffe Reggio"})
+
+
+查找名字以 "Junior" 开头的餐厅，不区分大小写。
+db.restaurants.find(
+  {name:{$regex:/^Junior/i}}
+)
+
+db.restaurants.update(
+  {name:"Juniors",restaurant_id:"40719736"},
+  {$set:{"restaurant_id":"10"}}
+) 
+找到1个 document，然后把它的 restaurant_id 改成 "10"。
+
+把所有 name 等于 "Juniors" 的 documents 的 restaurant_id 都改成 "11"
+{multi:true}表示修改所有匹配的 documents
+如果不写 multi:true，旧版 update() 默认只改第一条。
+db.restaurants.update(
+  {name:"Juniors"},
+  {$set:{"restaurant_id":"11"}},
+  {multi:true}
+)
+
+upsert:true
+如果存在，就把它的 restaurant_id 改成 "12"。
+如果不存在，就新建一条 document
+db.restaurants.update(
+  {name:"Juniors_new"},
+  {$set:{"restaurant_id":"12"}},
+  {upsert:true}
+)
+
+
+db.restaurants.find({ borough: { $in: ["Manhattan", "Brooklyn"] } })
+db.restaurants.find({}, { name: 1, borough: 1, _id: 0 })
+db.restaurants.find().sort({ name: 1 })
+
+
+db.restaurants.aggregate([
+  { $group: { _id: "$borough", count: { $sum: 1 } } },
+  { $sort: { count: -1 } }
+]) 
+$group 是按什么分组 count: { $sum: 1 } 是数数量
+{ $sort: { count: -1 } } 是按 count降序排列
+
+db.restaurants.createIndex({ "grades.score": 1 })
+给 grades.score 建一个升序索引
+
+db.restaurants.getIndexes() 
+查看当前有哪些索引
+
+stage: "IXSCAN"
+Index Scan，使用索引扫描
+Collection Scan，全表扫描
+
+建索引后
+stage: IXSCAN
+totalDocsExamined: 实际检查了多少 document
+totalKeysExamined: 实际检查了多少 document
+executionTimeMillis: 通常更低
+
+
+db.restaurants.find({ "grades.score": { $gt: 90 } }).explain("executionStats")
+查找 grades.score > 90 的餐厅，并显示 MongoDB 执行这个查询的详细过程。
+
+db.restaurants.aggregate([...]) 对数据做统计、分组、排序
+
+explain("executionStats") 查看执行细节。
+db.restaurants.find(
+  {"grades.score":{$gt:90}},
+  {"grades.score":1}
+).explain("executionStats")
+

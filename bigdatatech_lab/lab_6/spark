@@ -1,0 +1,266 @@
+输出年龄在 [40,50) 和 [50,60) 的用户所从事的所有职业，并且这些职业要属于该年龄组内前 10 高频职业。
+
+导入和创建 SparkContext
+from pyspark import SparkContext
+from operator import add
+
+sc = SparkContext('local', 'pyspark')
+
+
+加法函数 add 等价于  lambda x, y: x + y
+
+
+读文件
+users = sc.textFile("u.user")
+
+解析每一行
+parsed = users.map(parse_with_age_group)
+
+只保留 40-50 和 50-60
+target = parsed.filter(lambda x: x[1] in ["40-50", "50-60"])
+
+变成 ((age_group, occupation), 1)
+pairs = target.map(lambda x: ((x[1], x[3]), 1))
+
+统计每个年龄组中每个职业出现多少次
+counts = pairs.reduceByKey(add)
+
+按年龄组聚合，然后每组取前 10
+by_group = counts.map(lambda x: (x[0][0], (x[0][1], x[1])))
+
+每个年龄组里，把职业按次数从高到低排序，取前 10 个
+top10 = by_group.groupByKey().mapValues(
+    lambda vals: sorted(list(vals), key=lambda x: x[1], reverse=True)[:10]
+)
+
+by_group.groupByKey() 它会按照 key 分组。  ("40-50", ("executive", 5))
+40-50 岁这个组里，executive 出现了 5 次
+把同一个年龄组的所有职业统计结果放到一起。 ("40-50", [("executive", 5), ("educator", 3), ("artist", 1)])
+
+.mapValues(...)只改 value，不改 key 
+mapValues 只会处理后面的 value：
+[("executive", 5), ("educator", 3), ("artist", 1)]
+不会动 "40-50"
+这里 x 是：
+("executive", 5)
+x[1] = 5
+key=lambda x: x[1] 的意思是：
+按照次数排序，不是按照职业名字排序
+reverse=True 的意思是：
+从大到小排。
+[:10]
+前 10 个
+
+pyspark --master local[2]
+启动 PySpark，用本地 2 个线程模拟 Spark 集群
+
+pyspark --master local[*]
+local[*] 意思是用你电脑所有 CPU 核心
+
+fs.count()
+统计 fs 里有多少行
+
+fs.takeSample(True, 5)
+随机抽样 5 个用户
+True 表示 with replacement，也就是可以重复抽到同一行
+False 就是不放回抽样，不会重复。
+
+
+
+fs2.saveAsTextFile("file:///Users/jiewudeng/Downloads/fs2")
+保存 RDD 到文件夹
+，Spark 保存结果不是保存成一个普通文件，而是保存成一个文件夹。
+
+
+打印前 20 个元素的 user-id
+1|24|M|technician|85711
+def print_user_id(line):
+    print(line.split("|")[0])
+
+for line in sorted(fs.take(20)):
+    print_user_id(line)
+
+
+fs.take(20)
+先拿前 20 行到 Python list，再排序，再打印。
+
+
+
+用 lambda 统计 fs2 里 id < 370 的数量
+
+fs2.filter(lambda line: int(line.split("|")[0]) < 370).count()
+
+
+int(line.split("|")[0])
+拿 user id 转数字 
+
+
+fs2.filter(lambda line: "student" in line).collect()
+找出包含 student 的行
+
+
+num = sc.parallelize([1, 2, 3, 4, 5])
+power_num = num.map(lambda x: x ** 3)
+power_num.collect()
+创建 1 到 5，然后三次方
+
+
+power_num2 = num.filter(lambda x: x >= 4).map(lambda x: x ** 3)
+power_num2.collect()
+只保留 >=4，再三次方
+
+num 和 num2 的所有 distinct 元素
+num3 = num.union(num2).distinct()
+num3.collect()
+
+common elements，交集
+num.intersection(num2).collect()
+
+笛卡尔积
+num.cartesian(num2).collect()
+
+
+negate_spark.py
+写 .py 文件，然后用 spark-submit  跑完整程序 
+
+from pyspark import SparkContext
+
+sc = SparkContext("local", "pyspark")
+
+nums = sc.parallelize(range(1, 50))
+my_list = nums.map(lambda x: -x).collect()
+
+print(sorted(my_list, reverse=False))
+
+
+spark-submit negate_spark.py > negate_spark.out
+> 的意思是把输出写入文件
+cat negate_spark.out
+查看输出
+
+
+
+统计 u.user 里总共有多少 attribute values
+
+from pyspark import SparkContext
+
+sc = SparkContext("local", "pyspark")
+
+fs = sc.textFile("file:///home/cloudera/Desktop/ml/u.user")
+
+total = fs.map(lambda line: len(line.split("|"))).sum()
+
+print(total)
+
+
+fs.map(lambda line: len(line.split("|")))
+对 RDD 里的每一行都算一下字段数量
+
+.sum() 加起来
+
+统计年龄在 [20,30) 的用户数量
+
+from pyspark import SparkContext
+
+sc = SparkContext("local", "pyspark")
+
+fs = sc.textFile("file:///home/cloudera/Desktop/ml/u.user")
+
+def parse_with_age_group(data):
+    userid, age, gender, occupation, zip = data.split("|")
+    return userid, age_group(int(age)), gender, occupation, zip, int(age)
+
+parsed = fs.map(parse_with_age_group)
+("1", "24", "M", "technician", "85711") -> ("1", "20-30", "M", "technician", "85711")
+
+count_20_30 = parsed.filter(lambda x: x[1] == "20-30").count()
+只保留年龄组等于 "20-30" 的用户。
+
+
+年龄 [20,30) 的用户，按 zip code 统计人数
+zip_counts = (
+    parsed
+    .filter(lambda x: x[1] == "20-30")
+    .map(lambda x: x[4])
+    .countByValue()
+)
+rdd.countByValue()
+每个值分别出现多少次
+
+
+
+
+accumulator 统计 60-70、70-80、80+
+
+count_60_70 = sc.accumulator(0)
+count_70_80 = sc.accumulator(0)
+count_80_plus = sc.accumulator(0)
+
+def count_age_groups(line):
+    global count_60_70, count_70_80, count_80_plus 
+    别在函数内部新建变量。
+    我要用外面那三个计数器。
+
+    parts = line.split("|")
+    age = int(parts[1])
+    
+    if 60 <= age < 70:
+        count_60_70 += 1
+    elif 70 <= age < 80:
+        count_70_80 += 1
+    elif age >= 80:
+        count_80_plus += 1
+
+
+
+找出 40-50 和 50-60 两组用户都从事的职业
+
+def parse_with_age_group(data):
+    userid, age, gender, occupation, zip = data.split("|")
+    return userid, age_group(int(age)), gender, occupation, zip
+
+parsed = fs.map(parse_with_age_group)
+
+occ_40_50 = (
+    parsed
+    .filter(lambda x: x[1] == "40-50")
+    .map(lambda x: x[3])
+    .distinct()
+)
+
+occ_50_60 = (
+    parsed
+    .filter(lambda x: x[1] == "50-60")
+    .map(lambda x: x[3])
+    .distinct()
+)
+
+common = occ_40_50.intersection(occ_50_60).collect()
+
+
+
+
+takeOrdered(20)
+按照自然顺序取前 20 个元素
+
+筛选出 [40,50) 年龄段的用户
+data_with_age_40_50 = data_with_age_group.filter(lambda x: '40‐50' in x)
+
+只取出"职业"这一列
+occupations = data_with_age_40_50.map(lambda x: x[3])
+
+把每个职业变成 (职业, 1) 这样的键值对
+occupation_count_pairs = occupations.map(lambda x: (x, 1))
+
+按职业名称，把所有的"1"加总起来
+occupation_total_counts = occupation_count_pairs.reduceByKey(add)
+
+把 (职业, 次数) 反过来变成 (次数, 职业)
+total_counts_occupation = occupation_total_counts.map(lambda x: (x[1], x[0]))
+
+按次数降序排列
+total_sorted = total_counts_occupation.sortByKey(False)
+
+取前10个
+top10A = sc.parallelize(total_sorted.take(10))
+

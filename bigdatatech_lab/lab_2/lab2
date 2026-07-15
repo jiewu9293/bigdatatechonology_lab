@@ -1,0 +1,145 @@
+sqoop list-tables --driver com.mysql.jdbc.Driver \
+--connect jdbc:mysql://quickstart.cloudera/sqoop \
+--username sqoop --password sqoop
+
+sqoop help import
+
+sqoop import \
+--connect jdbc:mysql://quickstart.cloudera/sqoop \
+--driver com.mysql.jdbc.Driver \
+--username sqoop \
+--password sqoop \
+--table cities
+
+
+sqoop import --connect jdbc:mysql://quickstart.cloudera/sqoop \
+--driver com.mysql.jdbc.Driver \
+--username sqoop \
+--password sqoop \
+--table cities \
+--target-dir lab2/input/ \
+-m 4
+再运行一次同样命令会怎样 会失败
+Sqoop 不允许目标 HDFS 输出目录已经存在。
+解决办法通常是先删目录：
+hadoop fs -rm -r lab2/input/
+使用 --warehouse-dir lab2/input2/ --target-dir 是指定最终目录。数据就直接进 lab2/input2/
+但 --warehouse-dir 是指定“父目录 Sqoop 会自动在里面创建一个以表名命名的目录： lab2/input2/cities/
+
+
+
+
+sqoop import \
+--connect jdbc:mysql://quickstart.cloudera/sqoop \
+--driver com.mysql.jdbc.Driver \
+--username sqoop \
+--password sqoop \
+--table visits \
+--incremental append \
+--check-column id \
+--last-value 1
+
+sqoop import --connect jdbc:mysql://quickstart.cloudera/sqoop \
+--driver com.mysql.jdbc.Driver \
+--username sqoop \
+--password sqoop \
+--table cities \
+-m 4 \
+--target-dir lab2/input3 \
+--where "country = 'Czech Republic'"
+
+
+-m 4 用 4 个 mapper 并行导入 
+--where "country = 'Czech Republic'" 不是导入整张 cities 表，而是只导入满足条件的行
+
+
+
+sqoop import --connect jdbc:mysql://quickstart.cloudera/sqoop \
+--driver com.mysql.jdbc.Driver \
+--username sqoop \
+--password sqoop \
+--table countries \
+-m 4 \
+--target-dir countries \
+--where "country = 'Czech Republic'" \
+--as-avrodatafile
+
+--as-avrodatafile用 Avro 格式导入 countries 表 同样是导入 HDFS，Sqoop 可以选择不同的数据存储格式。
+
+
+sqoop import --connect jdbc:mysql://quickstart.cloudera/sqoop \
+--driver com.mysql.jdbc.Driver \
+--username sqoop \
+--password sqoop \
+--table rand_numbers \
+--split-by number
+--direct
+
+--split-by number 的作用是告诉 Sqoop：
+用 number 这一列来切分数据，让多个 mapper 分别处理不同范围的数据
+--direct 会让 Sqoop 尽量使用数据库自己的原生工具 更快
+
+
+
+
+
+sqoop import --connect jdbc:mysql://quickstart.cloudera/sqoop \
+--driver com.mysql.jdbc.Driver \
+--username sqoop \
+--password sqoop \
+--table visits \
+--incremental append \
+--check-column id \
+--last-value 1
+
+--incremental append 只导入新增的行  --check-column id用 id 这一列判断哪些是新数据
+--last-value 1 意思是：之前已经导入到 id = 1 了，所以这次只导入 id > 1
+
+
+
+
+sqoop job --create visits -- import \
+--connect jdbc:mysql://quickstart.cloudera/sqoop \
+--driver com.mysql.jdbc.Driver \
+--username sqoop \
+--password sqoop \
+--table visits \
+--incremental append \
+--check-column id \
+--last-value 2
+
+sqoop job --create visits -- import 创建一个叫 visits 的 Sqoop job，把后面这一大串 import 参数保存起来。
+以后你不用每次重新打一整串命令，可以直接运行这个 job。 
+创建完以后，以后你不用再打一整串。你只要运行： sqoop job --exec visits
+sqoop job --show visits 查看 job
+sqoop job --list列出所有 job
+sqoop job --delete visits删除 job
+
+
+join 两张表后导入
+sqoop import --connect jdbc:mysql://quickstart.cloudera/sqoop \
+--driver com.mysql.jdbc.Driver \
+--username sqoop \
+--password sqoop \
+--query 'SELECT normcities.id, normcities.city, countries.country 
+FROM normcities 
+JOIN countries USING(country_id) 
+where $CONDITIONS' \
+--split-by id \
+--target-dir normcities
+
+
+为什么 export 会报错？
+sqoop export --connect jdbc:mysql://quickstart.cloudera/sqoop \
+--driver com.mysql.jdbc.Driver \
+--username sqoop \
+--password sqoop \
+--table cities \
+--export-dir cities
+把 HDFS 里 cities 目录的数据导回 MySQL 的 cities 表。
+MySQL 表里本来已经有 你现在又从 HDFS 里导入 id = 1 id = 2 id = 3 但 id 是 primary key，不能重复 
+删除 MySQL 表里的记录，再 export
+ delete from cities where id > 0;
+
+
+

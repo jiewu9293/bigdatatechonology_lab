@@ -1,0 +1,127 @@
+"""
+hash sampling
+"""
+
+import hashlib
+
+sample = []
+
+buckets = 3 #   key 映射到 3 个 bucket
+alpha = 2 #   保留 2 个 bucket 的数据
+key_id = 1 #   第 1 列作为 key
+
+"""
+'event a'.encode('utf-8') 字符串转换成 bytes     因为 SHA-1 不能直接处理普通字符串，只能处理 bytes。
+hashlib.sha1(...).hexdigest() 得到一个十六进制哈希值
+int(hexadecimal_string, 16)  把十六进制字符串转换为十进制整数
+"""
+for i in range(0, len(logs)):
+    hash_id = int(
+        hashlib.sha1(logs[i][key_id].encode('utf-8')).hexdigest(),
+        16
+    ) % buckets
+
+#hash 到 bucket 0 或 1 的 event 保留；hash 到 bucket 2 的 event 删除。 
+#hash_id 方便检查它被分到哪个 bucket。
+    if hash_id < alpha:
+        sample.append((hash_id, logs[i]))
+
+print(sample)
+
+
+Reservoir Sampling
+
+from collections import Counter
+import math
+import fileinput
+import csample
+
+my_stream = []
+
+打开 entree_stream.txt
+从第一行开始读
+每读到一行，就把这一行交给变量 line
+然后执行循环里的代码
+直到文件读完
+for line in fileinput.input(['entree_stream.txt']):
+    my_stream.append(int(line))
+
+
+创建 10% reservoir sample
+keep_order=True 表示样本保持它们在原 stream 中的相对顺序
+使用 reservoir sampling，从 stream 中公平抽取指定数量的样本
+samples = csample.reservoir(
+    my_stream,
+    math.floor(0.1 * len(my_stream)),
+    keep_order=True
+)
+
+统计完整 stream 的 top 10
+k = 10
+d = Counter(my_stream)
+common_stream = d.most_common(k)
+
+
+计算相对频率
+common_stream[i][1] / len(my_stream)
+
+
+保存 top-k
+top_k.append(common_stream[i])
+
+
+统计样本中的频率
+c = Counter(samples)
+dict_c = dict(c)
+
+去 sample 的统计结果里，查找某个 top-k event 出现了多少次
+dict_c.get(top_k[i][0],0) / len(samples)
+
+
+用 DGIM 处理 lecture slide 的 stream
+最近 N 个 bit 里面，大概有多少个 1？
+正常做法是直接数，但 stream 很大时不能全部存下来，所以 DGIM 用 bucket 压缩保存
+
+
+
+from dgim import Dgim
+允许最大相对误差大约是 50% 只关心最近 65 个 bit
+dgim = Dgim(N=65, error_rate=0.5)
+
+dgim.update(True)
+dgim.update(False)
+
+得到估计值 返回最近 N=65 位里 1 的估计数量
+dgim_result = dgim.get_count()
+
+用户输入 stream，并比较精确值和 DGIM 值
+user_stream = input('Enter stream of 0s and 1s: ')
+user_N = input('Enter N for your stream: ')
+user_max_error = input('Enter max_error for your stream: ')
+
+
+for i in range(len(user_stream)):
+    if int(user_stream[i]) == 0:
+        dgim2.update(False)
+    elif int(user_stream[i]) == 1:
+        dgim2.update(True)
+
+计算精确答案
+最后 N 位
+count_ones = 0
+
+for i in range(
+    len(user_stream) - int(user_N),
+    len(user_stream)
+):
+    if int(user_stream[i]) == 1:
+        count_ones += 1
+
+
+
+获取 approximate answer
+dgim2_result = dgim2.get_count()
+
+计算 relative error
+
+abs(dgim2_result - count_ones) / count_ones
